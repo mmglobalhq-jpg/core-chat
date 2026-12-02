@@ -17,6 +17,8 @@ export const FEATURES = ["trace"] as const;
 export type Feature = (typeof FEATURES)[number];
 
 export const TRACE_HOME = "/trace";
+/** Public origin of the TRACE site (middleware redirects must be absolute). */
+export const TRACE_ORIGIN = "https://trace.mmglobal.us";
 
 /** True when the Host is the TRACE site (any `trace.` hostname, port ignored). */
 export function isTraceHost(host: string | null | undefined): boolean {

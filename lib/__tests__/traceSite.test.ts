@@ -24,11 +24,13 @@ describe("isTraceHost", () => {
 
 describe("middleware on trace.mmglobal.us", () => {
   it.each(["/", "/funds", "/reits", "/notes", "/settings/admin", "/knowledge", "/audiobooks"])(
-    "%s redirects to /trace with a relative Location",
+    "%s redirects to the absolute TRACE URL",
     (path) => {
       const res = hit("trace.mmglobal.us", path);
       expect(res.status).toBe(307);
-      expect(res.headers.get("location")).toBe("/trace");
+      // Absolute, fixed origin: Next rejects a relative Location from middleware (500),
+      // and nextUrl would carry the container's internal origin.
+      expect(res.headers.get("location")).toBe("https://trace.mmglobal.us/trace");
     },
   );
 
