@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   // read-all — this works without service_role.
   const { data: profiles, error } = await getSupabaseAsUser(gate.token)
     .from("profiles")
-    .select("id, first_name, last_name, username, email, is_approved, is_admin, created_at")
+    .select("id, first_name, last_name, username, email, is_approved, is_admin, features, signup_app, created_at")
     .order("created_at", { ascending: true });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 

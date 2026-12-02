@@ -134,3 +134,22 @@ describe("every /api route is gated", () => {
     expect(gates.length).toBeGreaterThanOrEqual(handlers.length);
   });
 });
+
+// Feature-only accounts (trace.mmglobal.us sign-ups) pass requireUser ONLY on routes
+// that name their feature. Opening another route to them must be a reviewed change
+// to this list, never a side effect.
+const FEATURE_ROUTES: Record<string, string> = {
+  "trace/lookup/route.ts": "trace",
+  "trace/trades/route.ts": "trace",
+};
+
+describe("only the listed routes admit feature-only accounts", () => {
+  const apiDir = join(process.cwd(), "app", "api");
+  it.each(routeFiles(apiDir).map((f) => [relative(apiDir, f), f]))("%s", (rel, file) => {
+    const src = readFileSync(file, "utf8");
+    const features = [...src.matchAll(/feature:\s*"([a-z]+)"/g)].map((m) => m[1]);
+    const expected = FEATURE_ROUTES[rel];
+    if (expected) expect(new Set(features)).toEqual(new Set([expected]));
+    else expect(features).toEqual([]);
+  });
+});

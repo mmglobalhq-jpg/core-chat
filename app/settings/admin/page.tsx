@@ -6,9 +6,13 @@
  * which verify the bearer token's email against ADMIN_EMAIL. Lists all profiles
  * and exposes Pause (login ban toggle), Delete (with confirm), and Reset Password
  * — each hitting a service-role route handler.
+ *
+ * TRACE access (2026-12-02): trace.mmglobal.us sign-ups show as "TRACE sign-up";
+ * Grant/Remove TRACE toggles the `trace` feature (that page only — never full
+ * membership). The emailed approval link does the same for a TRACE sign-up.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Pause, Play, ShieldAlert, Trash2, KeyRound } from "lucide-react";
+import { CandlestickChart, Loader2, Pause, Play, ShieldAlert, Trash2, KeyRound } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { ADMIN_EMAIL } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
@@ -21,6 +25,8 @@ type Profile = {
   email: string | null;
   is_approved: boolean;
   is_admin: boolean;
+  features: string[] | null;
+  signup_app: string | null;
   paused: boolean;
 };
 
@@ -142,13 +148,38 @@ export default function AdminPage() {
                     <td className="px-4 py-3 text-muted-foreground">{u.email}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
-                        <Badge on={u.is_approved} onLabel="Approved" offLabel="Pending" />
+                        {u.is_approved ? (
+                          <Badge on onLabel="Member" offLabel="" />
+                        ) : u.features?.includes("trace") ? (
+                          <Badge on onLabel="TRACE access" offLabel="" />
+                        ) : (
+                          <Badge on={false} onLabel="" offLabel="Pending" />
+                        )}
+                        {u.signup_app === "trace" && (
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">TRACE sign-up</span>
+                        )}
                         {u.is_admin && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">Admin</span>}
                         {u.paused && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs text-destructive">Paused</span>}
                       </div>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1">
+                        {!u.is_approved && (
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            disabled={rowBusy}
+                            onClick={() => {
+                              const has = !!u.features?.includes("trace");
+                              void act("access", { userId: u.id, feature: "trace", grant: !has }, {
+                                success: has ? `TRACE access removed for ${u.email}.` : `TRACE access granted to ${u.email}.`,
+                              });
+                            }}
+                          >
+                            <CandlestickChart className="size-3.5" />
+                            {u.features?.includes("trace") ? "Remove TRACE" : "Grant TRACE"}
+                          </Button>
+                        )}
                         <Button
                           size="xs"
                           variant="ghost"

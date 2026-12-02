@@ -13,13 +13,17 @@
  * another: each call stays far below Cloudflare's ~100 s origin timeout, and the
  * page can show progress on a long search.
  *
+ * On trace.mmglobal.us (the standalone TRACE site for outside users) there is no
+ * chat to go back to, so the back arrow becomes a sign-out button.
+ *
  * Mobile rules from core-chat/CLAUDE.md: dvh not vh, safe-area insets at screen
  * edges, 44pt touch targets on coarse pointers.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Copy, Check } from "lucide-react";
+import { ArrowLeft, Copy, Check, LogOut } from "lucide-react";
+import { onTraceSite } from "@/lib/site";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { supabase } from "@/lib/supabaseClient";
@@ -87,6 +91,9 @@ const fmtQty = (v: number | null) => (v == null ? "" : v.toLocaleString("en-US")
 const party = (c: string | null) => (c ? (PARTY[c] ?? c) : "");
 
 export default function TracePage() {
+  // Decided after mount: the server render cannot see the browser's hostname.
+  const [standalone, setStandalone] = useState(false);
+  useEffect(() => setStandalone(onTraceSite()), []);
   const [cusipText, setCusipText] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -235,12 +242,26 @@ export default function TracePage() {
     <div className="flex h-dvh flex-col bg-background text-foreground">
       {/* viewportFit "cover": pad past the status bar / notch. */}
       <header className="box-content flex h-14 shrink-0 items-center gap-2 border-b border-border pt-[env(safe-area-inset-top)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
-        <Button asChild variant="ghost" size="icon" className="size-9 pointer-coarse:size-11" aria-label="Back to chat">
-          <Link href="/">
-            <ArrowLeft className="size-5" />
-          </Link>
-        </Button>
-        <h1 className="text-base font-medium">Trace</h1>
+        {standalone ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-9 pointer-coarse:size-11"
+            aria-label="Sign out"
+            title="Sign out"
+            onClick={() => void supabase.auth.signOut()}
+          >
+            <LogOut className="size-5" />
+          </Button>
+        ) : (
+          <Button asChild variant="ghost" size="icon" className="size-9 pointer-coarse:size-11" aria-label="Back to chat">
+            <Link href="/">
+              <ArrowLeft className="size-5" />
+            </Link>
+          </Button>
+        )}
+        <h1 className="text-base font-medium">{standalone ? "MBS TRACE" : "Trace"}</h1>
         <span className="hidden text-xs text-muted-foreground sm:inline">
           FINRA TRACE · MBS trades · SIFMA business days
         </span>

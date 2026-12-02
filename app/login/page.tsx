@@ -12,18 +12,26 @@
  * client (detectSessionInUrl) and routed by AuthGuard: a normal sign-in goes to
  * the dashboard "/", a PASSWORD_RECOVERY event goes to /reset-password.
  * Styling uses the shared design tokens, so light/dark mode both come for free.
+ *
+ * On trace.mmglobal.us (lib/site.ts) the same card is branded MBS TRACE, sign-ups
+ * carry signup_app = "trace" (the profile trigger then makes them TRACE-only
+ * applicants, never full-member applicants), and every returning link lands on
+ * /trace. The tag is client-supplied on purpose: it can only ever NARROW what an
+ * approval grants, so forging it gains nothing.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, Sparkles } from "lucide-react";
+import { ArrowLeft, CandlestickChart, Loader2, Sparkles } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { Button } from "@/components/ui/button";
+import { TRACE_HOME, onTraceSite } from "@/lib/site";
 
 type View = "signin" | "signup" | "forgot";
 
-// Where returning auth links land.
+// Where returning auth links land: TRACE on the TRACE site, else the dashboard.
+const homePath = () => (onTraceSite() ? TRACE_HOME : "/");
 const dashboardUrl = () =>
-  typeof window !== "undefined" ? `${window.location.origin}/` : undefined;
+  typeof window !== "undefined" ? `${window.location.origin}${homePath()}` : undefined;
 const resetUrl = () =>
   typeof window !== "undefined" ? `${window.location.origin}/reset-password` : undefined;
 
@@ -44,6 +52,9 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Decided after mount: the server render cannot see the browser's hostname.
+  const [trace, setTrace] = useState(false);
+  useEffect(() => setTrace(onTraceSite()), []);
 
   function switchTo(next: View) {
     setView(next);
@@ -80,6 +91,7 @@ export default function LoginPage() {
             first_name: firstName.trim(),
             last_name: lastName.trim(),
             username: username.trim(),
+            ...(trace ? { signup_app: "trace" } : {}),
           },
         },
       });
@@ -92,7 +104,7 @@ export default function LoginPage() {
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
-      router.replace("/");
+      router.replace(homePath());
     }
   });
 
@@ -120,10 +132,15 @@ export default function LoginPage() {
       <div className="w-full max-w-sm rounded-xl border border-border bg-card p-6 shadow-sm">
         <div className="mb-6 flex flex-col items-center gap-3 text-center">
           <span className="inline-flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Sparkles className="size-5" />
+            {trace ? <CandlestickChart className="size-5" /> : <Sparkles className="size-5" />}
           </span>
           <div>
-            <h1 className="text-lg font-semibold text-foreground">Core Chat</h1>
+            <h1 className="text-lg font-semibold text-foreground">{trace ? "MBS TRACE" : "Core Chat"}</h1>
+            {trace && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                FINRA TRACE trade history for agency MBS
+              </p>
+            )}
             <p className="mt-1 text-sm text-muted-foreground">
               {view === "signin" && "Sign in to continue"}
               {view === "signup" && "Create your account"}

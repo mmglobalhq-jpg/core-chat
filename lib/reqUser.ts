@@ -9,16 +9,31 @@
  * Bearer token reached every route behind this gate directly until 2026-10-25. This
  * function, not AuthGuard, is the security boundary.
  *
+ * Feature access (2026-12-02). `is_approved` means a FULL member: everything. An
+ * account that is not a member may instead hold individual features in
+ * `profiles.features` (today only `trace`, for trace.mmglobal.us sign-ups). A route
+ * admits such an account ONLY if it passes that feature explicitly:
+ *
+ *     await requireUser(request, { feature: "trace" })
+ *
+ * A route that passes no feature stays members-only — so every existing route is
+ * closed to feature-only accounts by default, with no change to it.
+ *
  * Fails closed: if the approval lookup itself errors, the request is refused (503)
  * rather than admitted.
  */
 import { NextResponse } from "next/server";
 import type { User } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
+import type { Feature } from "@/lib/site";
 
-type Gate = { user: User; token: string } | { error: NextResponse };
+/** `member` is true for a full (is_approved) account, false for a feature-only one. */
+type Gate = { user: User; token: string; member: boolean } | { error: NextResponse };
 
-export async function requireUser(request: Request): Promise<Gate> {
+export async function requireUser(
+  request: Request,
+  opts: { feature?: Feature } = {},
+): Promise<Gate> {
   const header = request.headers.get("authorization") ?? "";
   const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
   if (!token) {
@@ -32,7 +47,7 @@ export async function requireUser(request: Request): Promise<Gate> {
 
   const { data: profile, error: profileError } = await admin
     .from("profiles")
-    .select("is_approved")
+    .select("is_approved, features")
     .eq("id", data.user.id)
     .maybeSingle();
   if (profileError) {
@@ -40,8 +55,11 @@ export async function requireUser(request: Request): Promise<Gate> {
       error: NextResponse.json({ error: "Could not verify account approval" }, { status: 503 }),
     };
   }
-  if (!(profile as { is_approved?: boolean } | null)?.is_approved) {
-    return { error: NextResponse.json({ error: "Account pending approval" }, { status: 403 }) };
+  const p = profile as { is_approved?: boolean; features?: unknown } | null;
+  if (p?.is_approved === true) return { user: data.user, token, member: true };
+
+  if (opts.feature && Array.isArray(p?.features) && p.features.includes(opts.feature)) {
+    return { user: data.user, token, member: false };
   }
-  return { user: data.user, token };
+  return { error: NextResponse.json({ error: "Account pending approval" }, { status: 403 }) };
 }

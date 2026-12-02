@@ -8,8 +8,11 @@
 import { Clock, LogOut } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { Button } from "@/components/ui/button";
+import { onTraceSite } from "@/lib/site";
 
 export function PendingApproval() {
+  // Only rendered after the session resolves in the browser, so no SSR mismatch.
+  const what = onTraceSite() ? "Your MBS TRACE registration" : "Your registration";
   return (
     <div className="flex h-full w-full items-center justify-center bg-background p-6">
       <div className="w-full max-w-md rounded-xl border border-border bg-card p-8 text-center shadow-sm">
@@ -18,7 +21,7 @@ export function PendingApproval() {
         </span>
         <h1 className="text-lg font-semibold text-foreground">Pending approval</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Your registration is currently pending administrator approval.
+          {what} is currently pending administrator approval.
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
           You&rsquo;ll receive an email the moment your account is activated.

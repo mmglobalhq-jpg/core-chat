@@ -1,7 +1,7 @@
 /**
  * POST /api/trace/lookup — classify pasted CUSIPs before fetching trades: invalid
  * (format/check digit), not found on FINRA, not an MBS, or MBS (with its symbol).
- * Approved users only; read-only; calls FINRA's public data service server-side.
+ * Members or `trace`-feature accounts only; read-only; calls FINRA's public data service server-side.
  */
 import { requireUser } from "@/lib/reqUser";
 import { MAX_CUSIPS, cusipCheckOk, type LookupResult } from "@/lib/trace/calendar";
@@ -11,7 +11,7 @@ import { readJson, traceError, traceJson } from "@/lib/trace/api";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const gate = await requireUser(request);
+  const gate = await requireUser(request, { feature: "trace" });
   if ("error" in gate) return gate.error;
 
   const body = await readJson(request);

@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextResponse } from "next/server";
 
 const requireUser = vi.fn();
-vi.mock("@/lib/reqUser", () => ({ requireUser: (r: Request) => requireUser(r) }));
+vi.mock("@/lib/reqUser", () => ({
+  requireUser: (r: Request, o?: unknown) => requireUser(r, o),
+}));
 
 const fetchSpy = vi.fn();
 
@@ -31,7 +33,7 @@ function tokenResponse(): Response {
 beforeEach(() => {
   vi.resetModules(); // fresh token cache per test
   vi.clearAllMocks();
-  requireUser.mockResolvedValue({ user: { id: "u" }, token: "t" });
+  requireUser.mockResolvedValue({ user: { id: "u" }, token: "t", member: true });
   vi.stubGlobal("fetch", fetchSpy);
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -151,5 +153,39 @@ describe("POST /api/trace/trades", () => {
     ];
     for (const b of bad) expect((await POST(post("/api/trace/trades", b))).status).toBe(400);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("TRACE-only accounts (trace.mmglobal.us)", () => {
+  it("both routes ask the gate for the trace feature", async () => {
+    fetchSpy.mockImplementation(async (_u: string, init?: RequestInit) => (init?.method ? finra([]) : tokenResponse()));
+    await (await lookupRoute())(post("/api/trace/lookup", { cusips: ["31418EBR0"] }));
+    await (await tradesRoute())(post("/api/trace/trades", { cusips: ["31418EBR0"], days: ["2026-11-10"] }));
+    expect(requireUser).toHaveBeenCalledTimes(2);
+    for (const call of requireUser.mock.calls) expect(call[1]).toEqual({ feature: "trace" });
+  });
+
+  it("a non-member is cut off at the daily CUSIP-day budget, before FINRA is called", async () => {
+    vi.stubEnv("TRACE_DAILY_CUSIP_DAYS", "3");
+    requireUser.mockResolvedValue({ user: { id: "outsider" }, token: "t", member: false });
+    fetchSpy.mockImplementation(async (_u: string, init?: RequestInit) => (init?.method ? finra([]) : tokenResponse()));
+    const POST = await tradesRoute();
+    const two = { cusips: ["31418EBR0"], days: ["2026-11-09", "2026-11-10"] };
+    expect((await POST(post("/api/trace/trades", two))).status).toBe(200);
+    fetchSpy.mockClear();
+    const res = await POST(post("/api/trace/trades", two)); // 2 + 2 > 3
+    expect(res.status).toBe(429);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
+
+  it("a member is never counted against the budget", async () => {
+    vi.stubEnv("TRACE_DAILY_CUSIP_DAYS", "1");
+    fetchSpy.mockImplementation(async (_u: string, init?: RequestInit) => (init?.method ? finra([]) : tokenResponse()));
+    const POST = await tradesRoute();
+    const two = { cusips: ["31418EBR0"], days: ["2026-11-09", "2026-11-10"] };
+    expect((await POST(post("/api/trace/trades", two))).status).toBe(200);
+    expect((await POST(post("/api/trace/trades", two))).status).toBe(200);
+    vi.unstubAllEnvs();
   });
 });
